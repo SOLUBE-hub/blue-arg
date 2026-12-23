@@ -2,38 +2,62 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArchiveShell } from './components/ArchiveShell';
 import {
   AboutPage,
-  ArchiveCatalogPage,
   HistoryPage,
   HomePage,
   NewsPage,
   NotFoundPage,
-} from './components/ArchivePages';
+  PeoplePage,
+  PreservationPage,
+} from './components/CorePages';
 import {
-  BuildingRecordPage,
+  ArchitectureIndexPage,
+  ArchiveCatalogPage,
+  CorrespondenceIndexPage,
+  InventoryPage,
+  MedicalIndexPage,
+  PhotographsPage,
+} from './components/ArchiveIndexPages';
+import {
+  AlberNotePage,
   ClaraDiaryPage,
-  FloorPlanPage,
+  EdwardReportPage,
+  HeleneLetterPage,
   MartaLettersPage,
   MedicalReportPage,
-  OwnerRecordPage,
+  PlanAPage,
+  PlanBPage,
+  PlanCPage,
 } from './components/DocumentPages';
 import {
-  HiddenRoom07LookupPage,
-  ResearchGatePage,
+  AccessLogPage,
+  ResearchHubPage,
+  ResearchObservationsPage,
+  ResearchOverviewPage,
+  ResearchRestrictedPage,
+  ResearchSubjectsPage,
   SeventhDoorPage,
   VisitorEndingPage,
-} from './components/RestrictedPages';
+} from './components/ResearchAndEndingPages';
 import {
-  ArchiveProgress,
   ArchiveRoute,
-  STORAGE_KEY,
-  createInitialProgress,
-  markDocDiscovered,
-  markPuzzleSolved,
+  ArchiveStateV3,
+  STATE_STORAGE_KEY_V3,
+  StageCompletion,
+  createInitialStateV3,
+  markStageCleared,
   normalizeRoute,
-  parseStoredProgress,
-  recordFinalChoice,
-  setHeleneInterpretation,
+  parseStoredStateV3,
+  recordVisit,
+  setFinalEndingChoice,
 } from './lib/archiveLogic';
+import {
+  AudioSettings,
+  loadAudioSettings,
+  playArchivalSound,
+  saveAudioSettings,
+  stopAmbience,
+  syncAmbience,
+} from './lib/audioEngine';
 
 function getInitialRoute(): ArchiveRoute {
   if (typeof window === 'undefined') return '/';
@@ -42,48 +66,67 @@ function getInitialRoute(): ArchiveRoute {
   }
   const params = new URLSearchParams(window.location.search);
   const queryRoute = params.get('route');
-  if (queryRoute) {
-    return normalizeRoute(queryRoute);
-  }
+  if (queryRoute) return normalizeRoute(queryRoute);
   if (window.location.pathname && window.location.pathname !== '/') {
     return normalizeRoute(window.location.pathname);
   }
   return '/';
 }
 
-function loadProgress(): ArchiveProgress {
-  if (typeof window === 'undefined') return createInitialProgress();
+function loadInitialState(): ArchiveStateV3 {
+  if (typeof window === 'undefined') return createInitialStateV3();
   try {
-    return parseStoredProgress(window.localStorage.getItem(STORAGE_KEY));
+    return parseStoredStateV3(window.localStorage.getItem(STATE_STORAGE_KEY_V3));
   } catch {
-    return createInitialProgress();
+    return createInitialStateV3();
   }
 }
 
 export default function App() {
   const [route, setRoute] = useState<ArchiveRoute>(getInitialRoute);
-  const [progress, setProgress] = useState<ArchiveProgress>(loadProgress);
+  const [state, setState] = useState<ArchiveStateV3>(loadInitialState);
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>(loadAudioSettings);
 
-  const persistProgress = useCallback((next: ArchiveProgress) => {
-    setProgress(next);
+  const isVaultTheme =
+    route === '/room-07' || route === '/visitor' || route === '/access-log';
+
+  const persistState = useCallback((next: ArchiveStateV3) => {
+    setState(next);
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(STATE_STORAGE_KEY_V3, JSON.stringify(next));
     } catch {
-      // Ignore storage quota errors in restricted browsing contexts.
+      // ignore quota errors
     }
   }, []);
 
-  const navigate = useCallback((target: ArchiveRoute | string) => {
-    const resolved = normalizeRoute(target);
-    setRoute(resolved);
-    if (typeof window !== 'undefined') {
-      const targetHash = `#${resolved}`;
-      if (window.location.hash !== targetHash) {
-        window.location.hash = targetHash;
-      }
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
+  const handleUpdateAudio = useCallback((next: AudioSettings) => {
+    setAudioSettings(next);
+    saveAudioSettings(next);
   }, []);
+
+  // Sync optional low ambience on vault pages only when explicitly opted in
+  useEffect(() => {
+    syncAmbience(isVaultTheme, audioSettings);
+    return () => {
+      if (!isVaultTheme) stopAmbience();
+    };
+  }, [isVaultTheme, audioSettings]);
+
+  const navigate = useCallback(
+    (target: ArchiveRoute | string) => {
+      const resolved = normalizeRoute(target);
+      playArchivalSound('paper', audioSettings);
+      setRoute(resolved);
+      if (typeof window !== 'undefined') {
+        const targetHash = `#${resolved}`;
+        if (window.location.hash !== targetHash) {
+          window.location.hash = targetHash;
+        }
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    [audioSettings]
+  );
 
   useEffect(() => {
     const onHashChange = () => {
@@ -95,26 +138,13 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Automatically record discovered documents and hidden vault visits
+  // Track visited pages, documents, and E01–E12 triggers deterministically
   useEffect(() => {
-    setProgress((prev) => {
-      let next = prev;
-      if (route === '/documents/building') next = markDocDiscovered(next, 'A-0001');
-      if (route === '/documents/owner') next = markDocDiscovered(next, 'A-0002');
-      if (route === '/documents/clara') next = markDocDiscovered(next, 'A-0003');
-      if (route === '/documents/marta') next = markDocDiscovered(next, 'A-0004');
-      if (route === '/documents/medical') next = markDocDiscovered(next, 'A-0005');
-      if (route === '/documents/plan') next = markDocDiscovered(next, 'A-0006');
-      if (route === '/archive/room07') {
-        next = markDocDiscovered(next, 'A-0007');
-        next = markPuzzleSolved(next, 'room07Found');
-      }
-      if (route === '/room-07' && !next.visitedRoom07) {
-        next = { ...next, visitedRoom07: true };
-      }
+    setState((prev) => {
+      const next = recordVisit(prev, route);
       if (next !== prev) {
         try {
-          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          window.localStorage.setItem(STATE_STORAGE_KEY_V3, JSON.stringify(next));
         } catch {
           // ignore
         }
@@ -123,106 +153,133 @@ export default function App() {
     });
   }, [route]);
 
-  const handleSolvePuzzle = useCallback(
-    (key: keyof ArchiveProgress['solvedPuzzles']) => {
-      persistProgress(markPuzzleSolved(progress, key));
+  const handleSolveStage = useCallback(
+    (stage: keyof StageCompletion) => {
+      playArchivalSound(stage === 's7' ? 'key' : 'typewriter', audioSettings);
+      persistState(markStageCleared(state, stage));
     },
-    [progress, persistProgress]
-  );
-
-  const handleSelectInterpretation = useCallback(
-    (interpretationId: string) => {
-      persistProgress(setHeleneInterpretation(progress, interpretationId));
-    },
-    [progress, persistProgress]
+    [state, audioSettings, persistState]
   );
 
   const handleChooseFinal = useCallback(
     (choiceId: string) => {
-      persistProgress(recordFinalChoice(progress, choiceId, new Date().toISOString()));
+      playArchivalSound('key', audioSettings);
+      persistState(setFinalEndingChoice(state, choiceId, new Date().toISOString()));
     },
-    [progress, persistProgress]
+    [state, audioSettings, persistState]
   );
 
-  const handleResetProgress = useCallback(() => {
-    const fresh = createInitialProgress();
-    persistProgress(fresh);
-  }, [persistProgress]);
-
-  const isVaultTheme = route === '/room-07' || route === '/visitor';
+  const handleResetState = useCallback(() => {
+    persistState(createInitialStateV3());
+  }, [persistState]);
 
   const renderPage = () => {
     switch (route) {
       case '/':
-        return <HomePage onNavigate={navigate} />;
+        return <HomePage onNavigate={navigate} state={state} />;
       case '/about':
-        return <AboutPage />;
+        return <AboutPage onNavigate={navigate} />;
       case '/history':
         return <HistoryPage onNavigate={navigate} />;
-      case '/archive':
-        return <ArchiveCatalogPage onNavigate={navigate} progress={progress} />;
+      case '/people':
+        return <PeoplePage onNavigate={navigate} />;
+      case '/preservation':
+        return <PreservationPage onNavigate={navigate} />;
       case '/news':
-        return <NewsPage onNavigate={navigate} />;
-      case '/documents/building':
-        return <BuildingRecordPage onNavigate={navigate} />;
-      case '/documents/owner':
-        return <OwnerRecordPage onNavigate={navigate} />;
+        return <NewsPage onNavigate={navigate} state={state} />;
+      case '/archive':
+        return <ArchiveCatalogPage onNavigate={navigate} state={state} />;
+      case '/archive/photographs':
+        return <PhotographsPage onNavigate={navigate} state={state} />;
+      case '/archive/correspondence':
+        return <CorrespondenceIndexPage onNavigate={navigate} state={state} />;
+      case '/archive/architecture':
+        return <ArchitectureIndexPage onNavigate={navigate} state={state} />;
+      case '/archive/medical':
+        return <MedicalIndexPage onNavigate={navigate} state={state} />;
+      case '/archive/inventory':
+        return (
+          <InventoryPage
+            onNavigate={navigate}
+            state={state}
+            onSolveStage1={() => handleSolveStage('s1')}
+          />
+        );
       case '/documents/clara':
         return (
           <ClaraDiaryPage
             onNavigate={navigate}
-            solved={progress.solvedPuzzles.claraContradiction}
-            onSolved={() => handleSolvePuzzle('claraContradiction')}
+            state={state}
+            onSolveStage2={() => handleSolveStage('s2')}
           />
         );
       case '/documents/marta':
         return (
           <MartaLettersPage
             onNavigate={navigate}
-            solved={progress.solvedPuzzles.martaCipher}
-            onSolved={() => handleSolvePuzzle('martaCipher')}
+            state={state}
+            onSolveStage3={() => handleSolveStage('s3')}
           />
         );
-      case '/documents/medical':
+      case '/documents/medical-report':
         return <MedicalReportPage onNavigate={navigate} />;
-      case '/documents/plan':
+      case '/documents/plan-a':
+        return <PlanAPage onNavigate={navigate} />;
+      case '/documents/plan-b':
+        return <PlanBPage onNavigate={navigate} />;
+      case '/documents/plan-c':
         return (
-          <FloorPlanPage
+          <PlanCPage
             onNavigate={navigate}
-            solved={progress.solvedPuzzles.planRoom07}
-            onSolved={() => handleSolvePuzzle('planRoom07')}
+            state={state}
+            onSolveStage4={() => handleSolveStage('s4')}
           />
         );
-      case '/archive/room07':
-        return <HiddenRoom07LookupPage onNavigate={navigate} />;
+      case '/documents/alber-note':
+        return <AlberNotePage onNavigate={navigate} />;
+      case '/documents/edward-report':
+        return <EdwardReportPage onNavigate={navigate} state={state} />;
+      case '/documents/helene-letter':
+        return <HeleneLetterPage onNavigate={navigate} />;
       case '/research':
+        return <ResearchHubPage onNavigate={navigate} state={state} />;
+      case '/research/overview':
+        return <ResearchOverviewPage onNavigate={navigate} />;
+      case '/research/subjects':
         return (
-          <ResearchGatePage
-            unlocked={progress.solvedPuzzles.researchUnlocked}
-            onUnlock={() => handleSolvePuzzle('researchUnlocked')}
+          <ResearchSubjectsPage
             onNavigate={navigate}
+            state={state}
+            onSolveStage5={() => handleSolveStage('s5')}
           />
         );
+      case '/research/observations':
+        return <ResearchObservationsPage onNavigate={navigate} />;
+      case '/research/restricted':
+        return (
+          <ResearchRestrictedPage
+            onNavigate={navigate}
+            state={state}
+            onSolveStage6={() => handleSolveStage('s6')}
+            onSolveStage7={() => handleSolveStage('s7')}
+          />
+        );
+      case '/access-log':
+        return <AccessLogPage onNavigate={navigate} state={state} />;
       case '/room-07':
-        return (
-          <SeventhDoorPage
-            progress={progress}
-            onSelectInterpretation={handleSelectInterpretation}
-            onNavigate={navigate}
-          />
-        );
+        return <SeventhDoorPage onNavigate={navigate} />;
       case '/visitor':
         return (
           <VisitorEndingPage
-            progress={progress}
+            state={state}
             onChooseFinal={handleChooseFinal}
-            onResetProgress={handleResetProgress}
+            onResetState={handleResetState}
             onNavigate={navigate}
           />
         );
       case '/404':
       default:
-        return <NotFoundPage onNavigate={navigate} />;
+        return <NotFoundPage onNavigate={navigate} state={state} />;
     }
   };
 
@@ -230,8 +287,10 @@ export default function App() {
     <ArchiveShell
       currentRoute={route}
       onNavigate={navigate}
-      progress={progress}
-      onResetProgress={handleResetProgress}
+      state={state}
+      onResetState={handleResetState}
+      audioSettings={audioSettings}
+      onUpdateAudio={handleUpdateAudio}
       isVaultTheme={isVaultTheme}
     >
       {renderPage()}

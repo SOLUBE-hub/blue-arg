@@ -1,247 +1,199 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import {
+  ALBERT_NOTE_CONTENT,
   ARCHIVE_IMAGES,
   CLARA_DIARY_ENTRIES,
-  MARTA_LETTERS,
-  MEDICAL_REPORT,
+  CLARA_SUPPLEMENT_RECORD,
+  EDWARD_REPORT_CONTENT,
+  HELENE_COMPARISON,
+  MARTA_LETTERS_V3,
+  MEDICAL_REPORT_V3,
+  PUZZLE_LIST,
 } from '../data/archiveData';
 import {
   ArchiveRoute,
-  checkClaraContradiction,
-  checkMartaCipherAnswer,
+  ArchiveStateV3,
+  checkStage2,
+  checkStage3,
+  getActiveEffects,
 } from '../lib/archiveLogic';
-import { LightboxImage } from './ArchiveShell';
-import { FloorPlanComparison } from './FloorPlanComparison';
+import { DocMetaBlock, InlineHintPanel, LightboxImage } from './ArchiveShell';
+import { ThreePlanViewer } from './FloorPlanComparison';
 
-interface DocHeaderProps {
-  accession: string;
-  title: string;
-  subtitle?: string;
-  onNavigate: (route: ArchiveRoute) => void;
-}
-
-const DocHeader: React.FC<DocHeaderProps> = ({
-  accession,
-  title,
-  subtitle,
+const BackLink: React.FC<{ onNavigate: (r: ArchiveRoute) => void; to?: ArchiveRoute; label?: string }> = ({
   onNavigate,
+  to = '/archive',
+  label = '収蔵資料一覧へ戻る',
 }) => (
-  <header className="border-b border-[#bdb3a3] pb-6">
-    <a
-      href="#/archive"
-      onClick={(e) => {
-        e.preventDefault();
-        onNavigate('/archive');
-      }}
-      className="inline-flex items-center gap-1.5 text-xs text-[#57534e] hover:text-[#1c1917]"
-    >
-      <ArrowLeft className="h-3.5 w-3.5" />
-      <span>収蔵資料一覧へ戻る</span>
-    </a>
-    <p className="mt-5 font-mono text-xs tracking-widest text-[#78716c]">
-      資料番号 {accession}
-    </p>
-    <h1 className="mt-2 font-display text-3xl font-semibold text-[#1c1917] md:text-4xl">
-      {title}
-    </h1>
-    {subtitle && <p className="mt-2 text-sm text-[#57534e]">{subtitle}</p>}
-  </header>
+  <a
+    href={`#${to}`}
+    onClick={(e) => {
+      e.preventDefault();
+      onNavigate(to);
+    }}
+    className="inline-flex items-center gap-1.5 text-xs text-[#4b5565] hover:text-[#142238]"
+  >
+    <ArrowLeft className="h-3.5 w-3.5" />
+    <span>{label}</span>
+  </a>
 );
 
-export const BuildingRecordPage: React.FC<{ onNavigate: (route: ArchiveRoute) => void }> = ({
-  onNavigate,
-}) => (
-  <article className="mx-auto max-w-4xl px-5 py-12 md:px-8 md:py-16">
-    <DocHeader
-      accession="A-0001"
-      title="邸宅建築記録"
-      subtitle="1889年〜1892年 建築仕様および石材調達台帳"
-      onNavigate={onNavigate}
-    />
-    <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-12">
-      <div className="space-y-5 text-sm leading-[1.9] text-[#292524] md:col-span-7">
-        <p>
-          1889年春に着工されたアルベール邸は、地元産石灰岩と鉄骨補強梁を組み合わせたネオゴシック様式の石造邸宅である。南面には尖頭アーチを配した窓枠を設け、北翼は通風と遮光を重視した厚壁構造を採用したとされる。
-        </p>
-        <p>
-          竣工時の検収書には、主要6区画（応接室・食堂・書庫・主寝室・使用人区画・地下保管区画）の床面積が記載されている。ただし、北翼の石材搬入量は設計図面から算出される必要量を約14%上回っていた。
-        </p>
-        <p className="text-xs text-[#78716c]">
-          注記：詳細な寸法比較は資料 A-0006（邸宅見取り図）を参照のこと。
-        </p>
-      </div>
-      <div className="md:col-span-5">
-        <LightboxImage
-          src={ARCHIVE_IMAGES.mansion}
-          alt="アルベール邸 竣工時記録写真"
-          caption="A-0001 添付図版 — 南側外観"
-          aspectClass="aspect-[4/3]"
-        />
-      </div>
-    </div>
-  </article>
-);
-
-export const OwnerRecordPage: React.FC<{ onNavigate: (route: ArchiveRoute) => void }> = ({
-  onNavigate,
-}) => (
-  <article className="mx-auto max-w-4xl px-5 py-12 md:px-8 md:py-16">
-    <DocHeader
-      accession="A-0002"
-      title="所有者経歴書"
-      subtitle="アルベール・ヴァレリー ならびに関係者記録（1890年代）"
-      onNavigate={onNavigate}
-    />
-    <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-12">
-      <div className="md:col-span-4">
-        <LightboxImage
-          src={ARCHIVE_IMAGES.albert}
-          alt="アルベール・ヴァレリー 肖像写真"
-          caption="アルベール・ヴァレリー（公式記録：1868年3月14日生）"
-          aspectClass="aspect-[3/4]"
-        />
-      </div>
-      <div className="space-y-6 text-sm leading-[1.9] text-[#292524] md:col-span-8">
-        <dl className="divide-y divide-[#d8d1c5] border-y border-[#d8d1c5]">
-          {[
-            ['氏名', 'アルベール・ヴァレリー（Albert Valéry）'],
-            ['公式生年月日', '1868年3月14日（※別資料では異なる記載が存在）'],
-            ['職業', '資産家・私設研究計画責任者'],
-            ['関係人物', 'クララ・ヴァレリー（1894年婚姻）／エレーヌ・ヴァレリー（1902年婚姻）／エドワード・グレイ（医師）／マルタ（使用人）'],
-          ].map(([k, v]) => (
-            <div key={k} className="flex flex-col gap-1 py-3 sm:flex-row sm:gap-6">
-              <dt className="text-xs text-[#78716c] sm:w-28 shrink-0">{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <p>
-          落ち着いた物腰と理性的な判断で知られ、私財を投じて個人の認識と幸福感に関する観察記録を継続していたとされる。一方で、家族や周囲の人生へ静かに介入することを正当化する記述も書簡の端に散見される。
-        </p>
-        <blockquote className="border-y border-[#d8d1c5] py-5 font-display text-base italic text-[#1c1917]">
-          「人間は事実によって幸福になるのではない。事実をどのように受け止めるかによって幸福になる。」
-        </blockquote>
-      </div>
-    </div>
-  </article>
-);
-
-interface ClaraDiaryPageProps {
-  onNavigate: (route: ArchiveRoute) => void;
-  solved: boolean;
-  onSolved: () => void;
-}
-
-export const ClaraDiaryPage: React.FC<ClaraDiaryPageProps> = ({
-  onNavigate,
-  solved,
-  onSolved,
-}) => {
-  const [selectedId, setSelectedId] = useState<string | null>(
-    solved ? '1898-02-04' : null
-  );
+export const ClaraDiaryPage: React.FC<{
+  onNavigate: (r: ArchiveRoute) => void;
+  state: ArchiveStateV3;
+  onSolveStage2: () => void;
+}> = ({ onNavigate, state, onSolveStage2 }) => {
+  const [dateInput, setDateInput] = useState(state.stages.s2 ? '1898-02-04' : '');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [shiftActive, setShiftActive] = useState(false);
+  const effects = getActiveEffects(state);
 
-  const handleEntrySelect = (entryId: string) => {
-    setSelectedId(entryId);
-    if (checkClaraContradiction(entryId)) {
+  // E01: Subtle non-blocking word shift on diary reading (respects reduced motion)
+  useEffect(() => {
+    if (!effects.E01_claraShift) return;
+    const t = window.setTimeout(() => setShiftActive(true), 1200);
+    return () => window.clearTimeout(t);
+  }, [effects.E01_claraShift]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (checkStage2(dateInput)) {
       setFeedback(
-        '矛盾を確認：公式記録ではクララは「1897年10月」に病死とされていますが、この日記には「1898年2月」の日付が記されています。ただし、これだけでは死亡記録が虚偽だったとは確定できません。記載年代、作成時期、記録者のいずれかに問題がある可能性があります。'
+        '照合一致：1898-02-04 は公式死亡記録（1897年10月）以降の記述です。ただし生存証明とは断定できません。別紙照合メモ（A-0003-B）が閲覧可能になりました。'
       );
-      onSolved();
+      onSolveStage2();
     } else {
       setFeedback(
-        'この日付（1897年10月中旬）は公式記録（1897年10月病死）の範囲内です。後続の記録に矛盾がないか確認してください。'
+        '一致しません。公式死亡日（1897年10月）と矛盾する最初の日記日付を YYYY-MM-DD 形式で入力してください。'
       );
     }
   };
 
   return (
     <article className="mx-auto max-w-5xl px-5 py-12 md:px-8 md:py-16">
-      <DocHeader
+      <BackLink onNavigate={onNavigate} />
+      <h1 className="mt-4 font-display text-3xl font-semibold text-[#142238] md:text-4xl">
+        クララの日記
+      </h1>
+      <DocMetaBlock
         accession="A-0003"
-        title="クララ・ヴァレリーの日記"
-        subtitle="1894–1898（推定） · 保存状態：経年劣化あり"
-        onNavigate={onNavigate}
+        date="1894–1898（推定）"
+        author="クララ・ヴァレリー（推定）"
+        condition="経年劣化あり"
+        visibility="公開"
+        description="アルベール・ヴァレリーの最初の妻とされる人物の日記。公式記録では1897年10月病死とされている。"
       />
 
-      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+      <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-4">
           <LightboxImage
             src={ARCHIVE_IMAGES.clara}
-            alt="クララ・ヴァレリー 肖像（1894年）"
-            caption="クララ・ヴァレリー（研究番号：C-01 / 1894年婚姻）"
+            alt="クララ・ヴァレリー 肖像"
+            caption="クララ・ヴァレリー（研究番号：C-01）"
             aspectClass="aspect-[3/4]"
           />
           <LightboxImage
             src={ARCHIVE_IMAGES.claraDiary}
-            alt="保存処理中の革装日記（参考イメージ）"
-            caption="参考図版：装丁状態の記録（本文は下の翻刻テキストを参照）"
+            alt="保存処理中の革装日記"
+            caption="参考図版：装丁状態の記録（翻刻本文は右欄）"
             aspectClass="aspect-[4/3]"
-            imageClassName="object-cover sepia-[0.25] contrast-[0.95]"
+            imageClassName="object-cover sepia-[0.2] contrast-[0.95]"
           />
-          <div className="border border-[#d8d1c5] bg-[#ece7de]/60 p-4 text-xs leading-relaxed text-[#57534e]">
-            <p className="font-semibold text-[#1c1917]">保存担当者の解説</p>
-            <p className="mt-1.5">
-              アルベール・ヴァレリーの最初の妻とされるクララの個人日記です。一部のページについては、記載年代の判別が困難となっています。
-            </p>
-            <p className="mt-2 font-mono text-[#7f2f23]">
-              公式年表の記載：1897年10月 病死
-            </p>
-          </div>
         </div>
 
         <div className="space-y-6 lg:col-span-8">
-          <p className="text-xs text-[#78716c]">
-            公式記録（1897年10月死去）と矛盾する記述をクリックして記録照合を行ってください。
-          </p>
-
-          <div className="space-y-4">
-            {CLARA_DIARY_ENTRIES.map((entry) => {
-              const isSelected = selectedId === entry.id;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => handleEntrySelect(entry.id)}
-                  className={`block w-full border p-5 text-left transition-colors ${
-                    isSelected && entry.isContradiction
-                      ? 'border-[#7f2f23] bg-[#f4e9e6]'
-                      : isSelected
-                        ? 'border-[#6b4f35] bg-[#ece7de]'
-                        : 'border-[#d8d1c5] bg-[#fbf9f5] hover:border-[#6b4f35]'
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between gap-4 border-b border-[#d8d1c5] pb-2">
-                    <time className="font-mono text-sm font-medium tabular-nums text-[#1c1917]">
-                      {entry.date}
-                    </time>
-                    <span className="text-xs text-[#78716c]">
-                      {isSelected && entry.isContradiction ? '矛盾を照合済み' : '照合する'}
-                    </span>
-                  </div>
-                  <div className="mt-3 space-y-2.5 text-sm leading-[1.9] text-[#292524]">
-                    {entry.paragraphs.map((p, idx) => (
-                      <p key={idx}>{p}</p>
-                    ))}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {(feedback || solved) && (
-            <div
-              className={`border p-5 text-sm leading-[1.85] ${
-                solved
-                  ? 'border-[#1f3448]/40 bg-[#ece7de] text-[#1c1917]'
-                  : 'border-[#d8d1c5] bg-[#fbf9f5] text-[#57534e]'
-              }`}
+          {CLARA_DIARY_ENTRIES.map((entry) => (
+            <section
+              key={entry.id}
+              className="border border-[#d5d9e2] bg-white p-6 space-y-3"
             >
-              {feedback ??
-                '照合済み：公式死亡日（1897年10月）と1898年2月の日記記録に矛盾が認められます。'}
+              <div className="flex items-baseline justify-between border-b border-[#eceff4] pb-2">
+                <time className="font-mono text-sm font-medium tabular-nums text-[#142238]">
+                  {entry.dateLabel}
+                </time>
+                <span className="font-mono text-xs text-[#687385]">{entry.dateIso}</span>
+              </div>
+              <div className="space-y-2.5 text-sm leading-[1.95] text-[#263245]">
+                {entry.paragraphs.map((p, i) => (
+                  <p
+                    key={i}
+                    className={
+                      entry.id === 'clara-2' && i === 1 && shiftActive
+                        ? 'animate-faint-shift'
+                        : ''
+                    }
+                  >
+                    {p}
+                  </p>
+                ))}
+                {/* E08: Additional sentence appears on revisit after clearing Stage 5 */}
+                {effects.E08_claraRevisitLine && entry.revisitAddition && (
+                  <p className="border-t border-[#eceff4] pt-2.5 font-medium text-[#7f2929]">
+                    {entry.revisitAddition}
+                  </p>
+                )}
+              </div>
+            </section>
+          ))}
+
+          {/* Stage 2 Form */}
+          <form
+            onSubmit={handleSubmit}
+            className="border border-[#b4bcc9] bg-white p-6 space-y-3"
+          >
+            <p className="font-mono text-xs text-[#9a7b3e]">第2段階：死者の日記</p>
+            <label htmlFor="stage2-input" className="block text-sm font-medium text-[#142238]">
+              公式年表の死亡時期（1897年10月）と矛盾する最初の記録日付を入力してください（YYYY-MM-DD）
+            </label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="stage2-input"
+                type="text"
+                value={dateInput}
+                onChange={(e) => setDateInput(e.target.value)}
+                placeholder="1898-00-00"
+                className="flex-1 rounded-sm border border-[#b4bcc9] bg-[#f6f7f9] px-3 py-2 font-mono text-sm text-[#142238]"
+              />
+              <button
+                type="submit"
+                className="rounded-sm bg-[#142238] px-5 py-2 text-sm font-medium text-white hover:bg-[#233859] whitespace-nowrap"
+              >
+                矛盾を照合
+              </button>
             </div>
+            {feedback && (
+              <p className={`text-xs leading-relaxed ${state.stages.s2 ? 'text-[#142238]' : 'text-[#7f2929]'}`}>
+                {feedback}
+              </p>
+            )}
+            <InlineHintPanel puzzle={PUZZLE_LIST[1]} />
+          </form>
+
+          {state.stages.s2 && (
+            <section className="animate-reveal border border-[#142238] bg-white p-6 space-y-3">
+              <p className="font-mono text-xs text-[#9a7b3e]">
+                開放資料 · {CLARA_SUPPLEMENT_RECORD.code}
+              </p>
+              <h2 className="font-display text-lg font-semibold text-[#142238]">
+                {CLARA_SUPPLEMENT_RECORD.title}
+              </h2>
+              {CLARA_SUPPLEMENT_RECORD.body.map((line, i) => (
+                <p key={i} className="text-sm leading-[1.9] text-[#263245]">
+                  {line}
+                </p>
+              ))}
+              <a
+                href="#/documents/marta"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/documents/marta');
+                }}
+                className="inline-block pt-2 text-sm text-[#233859] underline underline-offset-4"
+              >
+                次は A-0004（マルタの書簡）を確認する
+              </a>
+            </section>
           )}
         </div>
       </div>
@@ -249,163 +201,183 @@ export const ClaraDiaryPage: React.FC<ClaraDiaryPageProps> = ({
   );
 };
 
-interface MartaLettersPageProps {
-  onNavigate: (route: ArchiveRoute) => void;
-  solved: boolean;
-  onSolved: () => void;
-}
-
-export const MartaLettersPage: React.FC<MartaLettersPageProps> = ({
-  onNavigate,
-  solved,
-  onSolved,
-}) => {
-  const [inspectMarks, setInspectMarks] = useState(solved);
-  const [cipherInput, setCipherInput] = useState(solved ? '記憶は誰のもの' : '');
+export const MartaLettersPage: React.FC<{
+  onNavigate: (r: ArchiveRoute) => void;
+  state: ArchiveStateV3;
+  onSolveStage3: () => void;
+}> = ({ onNavigate, state, onSolveStage3 }) => {
+  const [sortOrder, setSortOrder] = useState<'registry' | 'date'>('registry');
+  const [cipherInput, setCipherInput] = useState(state.stages.s3 ? 'EAST' : '');
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [showHint, setShowHint] = useState(false);
+
+  const displayedLetters =
+    sortOrder === 'date'
+      ? [...MARTA_LETTERS_V3].sort((a, b) => a.dateIso.localeCompare(b.dateIso))
+      : [...MARTA_LETTERS_V3].sort((a, b) =>
+          a.filingOrderLabel.localeCompare(b.filingOrderLabel)
+        );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (checkMartaCipherAnswer(cipherInput)) {
+    if (checkStage3(cipherInput)) {
       setFeedback(
-        '照合完了：4通の書簡に付された微細な印から「記憶は誰のもの」という文が復元されました。'
+        '照合一致：日付順（1897→1898→1902→1904）に配列し、各管理番号の末尾の桁でFOLIOタグを抽出すると「EAST」が導かれます。次は建築図面（東側）を調査してください。'
       );
-      setInspectMarks(true);
-      onSolved();
+      onSolveStage3();
+    } else if (cipherInput.trim().toUpperCase() === 'ATES') {
+      setFeedback(
+        '惜しいですが順序が誤っています。「原簿登録順」のまま並べています。医師の報告書（A-0005）追記欄を確認し、正しい順序へ並べ替えてください。'
+      );
     } else {
       setFeedback(
-        '一致しませんでした。「微細な印を確認」を切り替えて、4通の書簡に記された全7文字を順番に読んでみてください。'
+        '一致しません。「資料保存規定」第4条の抽出規則と、「医師の研究報告」の配列注記を照合してください。'
       );
     }
   };
 
-  const renderMarkedParagraph = (
-    text: string,
-    marks: { charIndex: number; expectedChar: string }[]
-  ) => {
-    if (marks.length === 0) return text;
-    const markSet = new Set(marks.map((m) => m.charIndex));
-    return [...text].map((ch, idx) => {
-      if (markSet.has(idx)) {
-        return (
-          <mark
-            key={idx}
-            className={
-              inspectMarks
-                ? 'cipher-mark-revealed rounded-[1px]'
-                : 'cipher-mark-subtle bg-transparent'
-            }
-          >
-            {ch}
-          </mark>
-        );
-      }
-      return <React.Fragment key={idx}>{ch}</React.Fragment>;
-    });
-  };
-
   return (
     <article className="mx-auto max-w-5xl px-5 py-12 md:px-8 md:py-16">
-      <DocHeader
+      <BackLink onNavigate={onNavigate} />
+      <h1 className="mt-4 font-display text-3xl font-semibold text-[#142238] md:text-4xl">
+        マルタの書簡
+      </h1>
+      <DocMetaBlock
         accession="A-0004"
-        title="マルタの書簡"
-        subtitle="1897–1904 · 使用人による4通の書簡"
-        onNavigate={onNavigate}
+        date="1897–1904"
+        author="マルタ（元使用人）"
+        condition="良好（一部封筒欠）"
+        visibility="公開"
+        description="アルベール邸に勤務していた使用人マルタによる4通の書簡。原簿の登録順と実際の日付順が入れ替わっている。"
       />
 
-      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+      <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-4">
           <LightboxImage
             src={ARCHIVE_IMAGES.martaLetter}
-            alt="保存処理中の19世紀末書簡（参考イメージ）"
-            caption="参考図版：書簡の紙質・折跡状態（本文は右記の翻刻を参照）"
+            alt="保存処理中の書簡群"
+            caption="参考図版：紙質・折跡状態（翻刻本文と整理印は右欄）"
             aspectClass="aspect-[4/3]"
             imageClassName="object-cover sepia-[0.2] contrast-[0.95]"
           />
-          <div className="border border-[#d8d1c5] bg-[#ece7de]/60 p-4 text-xs leading-relaxed text-[#57534e]">
-            <p className="font-semibold text-[#1c1917]">保存担当者の解説</p>
-            <p className="mt-1.5">
-              アルベール邸で勤務していた使用人マルタによる手紙です。一部の記載について宛先が不明となっています。なお、原本の特定の文字には極細のインクによる傍点が確認されています。
+
+          <div className="border border-[#d5d9e2] bg-white p-4 space-y-2 text-xs leading-relaxed text-[#4b5565]">
+            <p className="font-semibold text-[#142238]">関連資料への参照</p>
+            <p>
+              書簡の照合規則は
+              <a
+                href="#/preservation"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/preservation');
+                }}
+                className="mx-1 text-[#233859] underline underline-offset-4"
+              >
+                資料保存規定 第4条
+              </a>
+              および
+              <a
+                href="#/documents/medical-report"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/documents/medical-report');
+                }}
+                className="mx-1 text-[#233859] underline underline-offset-4"
+              >
+                医師の研究報告（A-0005）
+              </a>
+              に分散記録されています。
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setInspectMarks((prev) => !prev)}
-            className="flex w-full items-center justify-center gap-2 rounded-sm border border-[#6b4f35] bg-[#fbf9f5] px-4 py-2.5 text-xs font-medium text-[#4f3722] transition-colors hover:bg-[#ece7de]"
-          >
-            {inspectMarks ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            <span>{inspectMarks ? '傍点の強調を解除' : '原資料の微細な印を確認'}</span>
-          </button>
-
-          <form
-            onSubmit={handleSubmit}
-            className="space-y-3 border border-[#d8d1c5] bg-[#fbf9f5] p-4"
-          >
-            <label
-              htmlFor="marta-cipher-input"
-              className="block font-display text-sm font-semibold text-[#1c1917]"
-            >
-              浮かび上がる一文を入力
-            </label>
-            <input
-              id="marta-cipher-input"
-              type="text"
-              value={cipherInput}
-              onChange={(e) => setCipherInput(e.target.value)}
-              placeholder="全7文字の文"
-              className="w-full rounded-sm border border-[#bdb3a3] bg-white px-3 py-2 text-sm text-[#1c1917]"
-            />
+          {/* Sort toggle for real investigation */}
+          <div className="inline-flex w-full rounded-sm bg-[#eceff4] p-1 text-xs">
             <button
-              type="submit"
-              className="w-full rounded-sm bg-[#1c1917] px-4 py-2 text-xs font-medium text-[#fbf9f5] hover:bg-[#332e2a]"
+              type="button"
+              onClick={() => setSortOrder('registry')}
+              className={`flex-1 rounded-sm py-2 font-medium ${
+                sortOrder === 'registry' ? 'bg-white text-[#142238] shadow-xs' : 'text-[#4b5565]'
+              }`}
             >
-              照合する
+              原簿登録順
             </button>
             <button
               type="button"
-              onClick={() => setShowHint((prev) => !prev)}
-              className="text-xs text-[#57534e] underline underline-offset-4"
+              onClick={() => setSortOrder('date')}
+              className={`flex-1 rounded-sm py-2 font-medium ${
+                sortOrder === 'date' ? 'bg-white text-[#142238] shadow-xs' : 'text-[#4b5565]'
+              }`}
             >
-              {showHint ? 'ヒントを閉じる' : 'ヒントを表示'}
+              日付順（時系列）
             </button>
-            {showHint && (
-              <p className="text-xs leading-relaxed text-[#78716c]">
-                書簡1から2文字、書簡2から2文字、書簡3から2文字、書簡4から1文字を順に並べると、7文字の問いかけになります。
+          </div>
+
+          {/* Stage 3 Form */}
+          <form onSubmit={handleSubmit} className="border border-[#b4bcc9] bg-white p-5 space-y-3">
+            <p className="font-mono text-xs text-[#9a7b3e]">第3段階：四通の書簡</p>
+            <label htmlFor="stage3-input" className="block text-sm font-medium text-[#142238]">
+              4通から抽出される4文字の英単語（調査方角）を入力してください
+            </label>
+            <input
+              id="stage3-input"
+              type="text"
+              value={cipherInput}
+              onChange={(e) => setCipherInput(e.target.value)}
+              placeholder="英大文字4文字"
+              className="w-full rounded-sm border border-[#b4bcc9] bg-[#f6f7f9] px-3 py-2 font-mono text-sm uppercase text-[#142238]"
+            />
+            <button
+              type="submit"
+              className="w-full rounded-sm bg-[#142238] px-4 py-2 text-sm font-medium text-white hover:bg-[#233859]"
+            >
+              複合暗号を照合
+            </button>
+            {feedback && (
+              <p className={`text-xs leading-relaxed ${state.stages.s3 ? 'text-[#142238]' : 'text-[#7f2929]'}`}>
+                {feedback}
               </p>
             )}
-            {(feedback || solved) && (
-              <p
-                className={`text-xs leading-relaxed ${
-                  solved ? 'text-[#1f3448]' : 'text-[#7f2f23]'
-                }`}
-              >
-                {feedback ?? '照合済み：「記憶は誰のもの」'}
-              </p>
-            )}
+            <InlineHintPanel puzzle={PUZZLE_LIST[2]} />
           </form>
+
+          {state.stages.s3 && (
+            <a
+              href="#/archive/architecture"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/archive/architecture');
+              }}
+              className="block text-center rounded-sm border border-[#142238] px-4 py-2.5 text-xs font-medium text-[#142238] hover:bg-[#eceff4]"
+            >
+              建築資料（東側区画）の調査へ進む
+            </a>
+          )}
         </div>
 
-        <div className="space-y-6 lg:col-span-8">
-          {MARTA_LETTERS.map((letter) => (
+        <div className="space-y-5 lg:col-span-8">
+          {displayedLetters.map((letter) => (
             <section
               key={letter.id}
-              className="border border-[#d8d1c5] bg-[#fbf9f5] p-6"
+              className="border border-[#d5d9e2] bg-white p-6 space-y-4"
             >
-              <div className="flex items-baseline justify-between border-b border-[#d8d1c5] pb-2.5">
-                <h2 className="font-display text-lg font-semibold text-[#1c1917]">
-                  {letter.label}
-                </h2>
-                <time className="font-mono text-xs tabular-nums text-[#78716c]">
-                  {letter.date}
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#eceff4] pb-2.5">
+                <div className="flex items-baseline gap-3">
+                  <h2 className="font-display text-lg font-semibold text-[#142238]">
+                    {letter.label}
+                  </h2>
+                  <span className="font-mono text-xs text-[#687385]">{letter.filingOrderLabel}</span>
+                </div>
+                <time className="font-mono text-xs tabular-nums text-[#4b5565]">
+                  {letter.dateLabel}
                 </time>
               </div>
-              <div className="mt-4 space-y-3 text-sm leading-[1.95] text-[#292524]">
-                {letter.paragraphs.map((p, pIdx) => {
-                  const pMarks = letter.marks.filter((m) => m.paragraphIndex === pIdx);
-                  return <p key={pIdx}>{renderMarkedParagraph(p, pMarks)}</p>;
-                })}
+              <div className="space-y-2.5 text-sm leading-[1.95] text-[#263245]">
+                {letter.paragraphs.map((p, i) => (
+                  <p key={i}>{p}</p>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eceff4] pt-3 font-mono text-xs">
+                <span className="text-[#4b5565]">管理番号：{letter.receiptCode}</span>
+                <span className="text-[#9a7b3e]">FOLIO：{letter.folioTag}</span>
               </div>
             </section>
           ))}
@@ -415,106 +387,237 @@ export const MartaLettersPage: React.FC<MartaLettersPageProps> = ({
   );
 };
 
-export const MedicalReportPage: React.FC<{ onNavigate: (route: ArchiveRoute) => void }> = ({
+export const MedicalReportPage: React.FC<{ onNavigate: (r: ArchiveRoute) => void }> = ({
   onNavigate,
 }) => (
   <article className="mx-auto max-w-4xl px-5 py-12 md:px-8 md:py-16">
-    <DocHeader
-      accession={MEDICAL_REPORT.accession}
-      title="研究協力者報告書"
-      subtitle={`研究番号：${MEDICAL_REPORT.projectCode} · 作成日：${MEDICAL_REPORT.date}`}
-      onNavigate={onNavigate}
+    <BackLink onNavigate={onNavigate} to="/archive/medical" label="医療・観察索引へ戻る" />
+    <h1 className="mt-4 font-display text-3xl font-semibold text-[#142238] md:text-4xl">
+      研究協力者報告書
+    </h1>
+    <DocMetaBlock
+      accession={MEDICAL_REPORT_V3.accession}
+      date={MEDICAL_REPORT_V3.date}
+      author={MEDICAL_REPORT_V3.author}
+      condition="良好"
+      visibility="公開"
+      description={`研究番号 ${MEDICAL_REPORT_V3.projectCode}（幸福認識研究計画）に関する医師の観察報告書。`}
     />
 
-    <div className="mt-8 border border-[#bdb3a3] bg-[#fbf9f5] p-6 md:p-10 space-y-8">
-      <dl className="grid grid-cols-1 gap-4 border-b border-[#d8d1c5] pb-6 text-sm sm:grid-cols-3">
-        <div>
-          <dt className="text-xs text-[#78716c]">研究番号</dt>
-          <dd className="mt-1 font-mono tabular-nums">{MEDICAL_REPORT.projectCode}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-[#78716c]">作成者</dt>
-          <dd className="mt-1">{MEDICAL_REPORT.author}（医師）</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-[#78716c]">作成日</dt>
-          <dd className="mt-1 font-mono tabular-nums">{MEDICAL_REPORT.date}</dd>
-        </div>
-      </dl>
-
+    <div className="mt-8 border border-[#d5d9e2] bg-white p-7 md:p-10 space-y-7 text-sm leading-[1.95] text-[#263245]">
       <section className="space-y-2">
-        <h2 className="font-display text-lg font-semibold text-[#1c1917]">研究目的</h2>
-        <p className="text-sm leading-[1.9] text-[#292524]">{MEDICAL_REPORT.purpose}</p>
-        <p className="text-xs text-[#57534e]">観察対象：{MEDICAL_REPORT.targets}</p>
+        <h2 className="font-display text-lg font-semibold text-[#142238]">研究目的</h2>
+        <p>{MEDICAL_REPORT_V3.purpose}</p>
       </section>
-
-      <section className="space-y-3">
-        <h2 className="font-display text-lg font-semibold text-[#1c1917]">研究経過</h2>
-        {MEDICAL_REPORT.progress.map((line, idx) => (
-          <p key={idx} className="text-sm leading-[1.9] text-[#292524]">
-            {line}
-          </p>
+      <section className="space-y-2">
+        <h2 className="font-display text-lg font-semibold text-[#142238]">観察記録</h2>
+        {MEDICAL_REPORT_V3.observations.map((o, i) => (
+          <p key={i}>{o}</p>
         ))}
       </section>
-
-      <section className="space-y-3">
-        <h2 className="font-display text-lg font-semibold text-[#1c1917]">所見</h2>
-        {MEDICAL_REPORT.findings.map((line, idx) => (
-          <p key={idx} className="text-sm leading-[1.9] text-[#292524]">
-            {line}
-          </p>
-        ))}
+      <section className="space-y-2">
+        <h2 className="font-display text-lg font-semibold text-[#142238]">所見・倫理的疑問</h2>
+        <p className="font-medium text-[#142238]">{MEDICAL_REPORT_V3.ethicalQuestion}</p>
       </section>
-
-      <section className="border-t border-[#d8d1c5] pt-6 space-y-2">
-        <h2 className="font-display text-base font-semibold text-[#7f2f23]">追記</h2>
-        {MEDICAL_REPORT.postscript.map((line, idx) => (
-          <p key={idx} className="text-sm leading-[1.9] text-[#292524]">
-            {line}
-          </p>
-        ))}
+      <section className="border-t border-[#eceff4] pt-5 space-y-2">
+        <h2 className="font-display text-base font-semibold text-[#9a7b3e]">対象者 E-04 に関する追記</h2>
+        <p>{MEDICAL_REPORT_V3.e04Note}</p>
       </section>
-
-      <div className="border-t border-[#d8d1c5] pt-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#57534e]">
-        <span>研究計画の正式名称：幸福認識研究計画（Happiness Perception Project）</span>
+      <section className="border border-[#9a7b3e]/40 bg-[#f6f7f9] p-4 text-xs leading-relaxed text-[#142238]">
+        {MEDICAL_REPORT_V3.cipherHintNote}
+      </section>
+      <div className="flex flex-wrap gap-6 pt-2 text-xs">
         <a
-          href="#/research"
+          href="#/documents/edward-report"
           onClick={(e) => {
             e.preventDefault();
-            onNavigate('/research');
+            onNavigate('/documents/edward-report');
           }}
-          className="text-[#1f3448] underline underline-offset-4"
+          className="text-[#233859] underline underline-offset-4"
         >
-          非公開研究記録の認証画面へ
+          エドワードの追記・後悔の記録を読む
+        </a>
+        <a
+          href="#/research/subjects"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate('/research/subjects');
+          }}
+          className="text-[#233859] underline underline-offset-4"
+        >
+          対象者一覧（HPP-1899）を見る
         </a>
       </div>
     </div>
   </article>
 );
 
-interface FloorPlanPageProps {
-  onNavigate: (route: ArchiveRoute) => void;
-  solved: boolean;
-  onSolved: () => void;
-}
-
-export const FloorPlanPage: React.FC<FloorPlanPageProps> = ({
-  onNavigate,
-  solved,
-  onSolved,
-}) => (
-  <article className="mx-auto max-w-6xl px-5 py-12 md:px-8 md:py-16">
-    <DocHeader
-      accession="A-0006"
-      title="アルベール邸建築図面"
-      subtitle="1892年公式建築図面（図面A）および修繕時実測記録（図面B）"
-      onNavigate={onNavigate}
+export const PlanAPage: React.FC<{ onNavigate: (r: ArchiveRoute) => void }> = ({ onNavigate }) => (
+  <article className="mx-auto max-w-5xl px-5 py-12 md:px-8 md:py-16 space-y-6">
+    <BackLink onNavigate={onNavigate} to="/archive/architecture" label="建築資料索引へ戻る" />
+    <h1 className="font-display text-3xl font-semibold text-[#142238] md:text-4xl">
+      図面A：1892年 公式平面図
+    </h1>
+    <DocMetaBlock
+      accession="A-0006-A"
+      date="1892年"
+      author="建築設計事務所"
+      condition="良好"
+      visibility="公開"
+      description="竣工時に公式登録された6区画（01〜06）の平面図。北翼の両端は壁厚部として処理されている。"
     />
-    <p className="mt-6 max-w-prose text-sm leading-[1.85] text-[#57534e]">
-      1892年に作成された邸宅の建築図面です。現在確認されている図面には複数の改訂版が存在します。図面Aには主要6区画が記載されていますが、修繕時の寸法記録（図面B）と比較し、未記載の空間を確認してください。
-    </p>
-    <div className="mt-8">
-      <FloorPlanComparison solved={solved} onSolved={onSolved} />
+    <ThreePlanViewer initialMode="A" />
+  </article>
+);
+
+export const PlanBPage: React.FC<{ onNavigate: (r: ArchiveRoute) => void }> = ({ onNavigate }) => (
+  <article className="mx-auto max-w-5xl px-5 py-12 md:px-8 md:py-16 space-y-6">
+    <BackLink onNavigate={onNavigate} to="/archive/architecture" label="建築資料索引へ戻る" />
+    <h1 className="font-display text-3xl font-semibold text-[#142238] md:text-4xl">
+      図面B：1901年 修繕記録付属図面
+    </h1>
+    <DocMetaBlock
+      accession="A-0006-B"
+      date="1901年"
+      author="修繕記録係"
+      condition="良好"
+      visibility="公開"
+      description="実測寸法に基づき作成された図面。候補W（3.4×3.0m）と候補E（4.2×3.8m）の2箇所に未記載の余白が確認される。"
+    />
+    <ThreePlanViewer initialMode="B" />
+  </article>
+);
+
+export const PlanCPage: React.FC<{
+  onNavigate: (r: ArchiveRoute) => void;
+  state: ArchiveStateV3;
+  onSolveStage4: () => void;
+}> = ({ onNavigate, state, onSolveStage4 }) => (
+  <article className="mx-auto max-w-5xl px-5 py-12 md:px-8 md:py-16 space-y-6">
+    <BackLink onNavigate={onNavigate} to="/archive/architecture" label="建築資料索引へ戻る" />
+    <h1 className="font-display text-3xl font-semibold text-[#142238] md:text-4xl">
+      図面C：家具配置・保管設備配置図
+    </h1>
+    <DocMetaBlock
+      accession="A-0006-C"
+      date="1901–1903（推定）"
+      author="管理記録不明"
+      condition="良好"
+      visibility="公開"
+      description="候補Wが配管ダクト D-01 と判明する一方、書庫東側の候補Eに重厚な施錠扉と保管棚が記録されている。"
+    />
+    <ThreePlanViewer
+      initialMode="C"
+      solved={state.stages.s4}
+      onSolved={onSolveStage4}
+      showAnswerForm
+    />
+  </article>
+);
+
+export const AlberNotePage: React.FC<{ onNavigate: (r: ArchiveRoute) => void }> = ({ onNavigate }) => (
+  <article className="mx-auto max-w-4xl px-5 py-12 md:px-8 md:py-16">
+    <BackLink onNavigate={onNavigate} to="/archive/correspondence" label="書簡索引へ戻る" />
+    <h1 className="mt-4 font-display text-3xl font-semibold text-[#142238] md:text-4xl">
+      アルベールの研究メモ
+    </h1>
+    <DocMetaBlock
+      accession={ALBERT_NOTE_CONTENT.accession}
+      date={ALBERT_NOTE_CONTENT.date}
+      author={ALBERT_NOTE_CONTENT.author}
+      condition="一部欠損"
+      visibility="公開"
+      description="幸福認識研究計画（HPP-1899）における責任者の思想を記した断片。"
+    />
+    <div className="mt-8 border border-[#d5d9e2] bg-white p-8 space-y-6 text-sm leading-[1.95] text-[#263245]">
+      <blockquote className="border-y border-[#d5d9e2] py-5 text-center font-display text-lg italic text-[#142238]">
+        「{ALBERT_NOTE_CONTENT.quote}」
+      </blockquote>
+      <p className="font-medium text-[#142238]">メモ：「{ALBERT_NOTE_CONTENT.memo}」</p>
+      {ALBERT_NOTE_CONTENT.body.map((p, i) => (
+        <p key={i}>{p}</p>
+      ))}
+    </div>
+  </article>
+);
+
+export const EdwardReportPage: React.FC<{
+  onNavigate: (r: ArchiveRoute) => void;
+  state: ArchiveStateV3;
+}> = ({ onNavigate, state }) => {
+  const effects = getActiveEffects(state);
+  return (
+    <article className="mx-auto max-w-4xl px-5 py-12 md:px-8 md:py-16">
+      <BackLink onNavigate={onNavigate} to="/archive/medical" label="医療・観察索引へ戻る" />
+      <h1 className="mt-4 font-display text-3xl font-semibold text-[#142238] md:text-4xl">
+        エドワードの追記・記録
+      </h1>
+      <DocMetaBlock
+        accession={EDWARD_REPORT_CONTENT.accession}
+        date={EDWARD_REPORT_CONTENT.date}
+        author={EDWARD_REPORT_CONTENT.author}
+        condition="良好"
+        visibility="公開"
+        description="研究協力者としての葛藤・保身・後悔を書き残した追加メモ。"
+      />
+      <div className="mt-8 border border-[#d5d9e2] bg-white p-8 space-y-6 text-sm leading-[1.95] text-[#263245]">
+        <p className="font-medium text-[#142238]">追記：「{EDWARD_REPORT_CONTENT.addendum}」</p>
+        {EDWARD_REPORT_CONTENT.regretParagraphs.map((p, i) => (
+          <p key={i}>{p}</p>
+        ))}
+
+        {/* E09: Warning addressed directly to the reader after Stage 6 */}
+        {effects.E09_edwardWarning && (
+          <div className="animate-reveal border border-[#7f2929]/50 bg-[#f6f7f9] p-5 text-[#7f2929]">
+            <p className="font-mono text-xs mb-2">追記検出 · 閲覧者 R-001 宛</p>
+            <p className="leading-[1.95]">{EDWARD_REPORT_CONTENT.e09Warning}</p>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+};
+
+export const HeleneLetterPage: React.FC<{ onNavigate: (r: ArchiveRoute) => void }> = ({
+  onNavigate,
+}) => (
+  <article className="mx-auto max-w-4xl px-5 py-12 md:px-8 md:py-16">
+    <BackLink onNavigate={onNavigate} to="/archive/correspondence" label="書簡索引へ戻る" />
+    <h1 className="mt-4 font-display text-3xl font-semibold text-[#142238] md:text-4xl">
+      エレーヌの断片記録・書簡
+    </h1>
+    <DocMetaBlock
+      accession="E-04-L"
+      date="1903–1904（推定）"
+      author="エレーヌ・ヴァレリー（推定）"
+      condition="一部判別困難"
+      visibility="公開（比較抜粋）"
+      description="研究対象者 E-04 の手元に残されていたメモ断片と、最終書簡の比較用記録。"
+    />
+    <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+      <div className="border border-[#d5d9e2] bg-white p-6 space-y-3">
+        <p className="font-mono text-xs text-[#687385]">{HELENE_COMPARISON.earlierExcerpt.source}</p>
+        <p className="text-sm leading-[1.9] text-[#263245]">
+          {HELENE_COMPARISON.earlierExcerpt.text}
+        </p>
+        <p className="text-xs text-[#687385]">{HELENE_COMPARISON.earlierExcerpt.styleNote}</p>
+      </div>
+      <div className="border border-[#d5d9e2] bg-white p-6 space-y-3">
+        <p className="font-mono text-xs text-[#9a7b3e]">照合注記</p>
+        <p className="text-sm leading-[1.9] text-[#263245]">
+          最終書簡の全文は「第七保管室（/room-07）」に保管されています。ただし、それが本人の自由意思で記されたのか、誘導や代筆を経たものなのかについては、現存資料だけでは断定できません。
+        </p>
+        <a
+          href="#/research/restricted"
+          onClick={(e) => {
+            e.preventDefault();
+            onNavigate('/research/restricted');
+          }}
+          className="inline-block text-xs text-[#233859] underline underline-offset-4"
+        >
+          研究制限区画（認証画面）へ進む
+        </a>
+      </div>
     </div>
   </article>
 );

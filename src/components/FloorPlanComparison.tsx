@@ -1,49 +1,70 @@
 import React, { useState } from 'react';
-import { checkPlanRoom07 } from '../lib/archiveLogic';
-import { ROOM_PLAN_INFO } from '../data/archiveData';
+import { checkStage4 } from '../lib/archiveLogic';
+import { PUZZLE_LIST } from '../data/archiveData';
+import { InlineHintPanel } from './ArchiveShell';
 
-interface FloorPlanComparisonProps {
-  solved: boolean;
-  onSolved: () => void;
+export type PlanMode = 'A' | 'B' | 'C' | 'overlay';
+
+interface ThreePlanViewerProps {
+  initialMode?: PlanMode;
+  solved?: boolean;
+  onSolved?: () => void;
+  showAnswerForm?: boolean;
 }
 
-export const FloorPlanComparison: React.FC<FloorPlanComparisonProps> = ({
-  solved,
+/**
+ * Ver.3.0 3-Blueprint Structural Comparison:
+ * - Plan A (1892 公式平面図): 6 rooms (01-06). Both north gaps drawn as thick masonry walls.
+ * - Plan B (1901 修繕記録図面): Reveals TWO unmapped voids -> Candidate W (3.4×3.0m) & Candidate E (4.2×3.8m).
+ * - Plan C (家具配置・保管設備配置図): Proves Candidate W is chimney/pipe duct (D-01), while Candidate E
+ *   (East wing behind 書庫 = Stage 3 EAST clue!) contains an unexplained vault door, shelving & lightproof wall -> Room 07!
+ */
+export const ThreePlanViewer: React.FC<ThreePlanViewerProps> = ({
+  initialMode = 'A',
+  solved = false,
   onSolved,
+  showAnswerForm = false,
 }) => {
-  const [mode, setMode] = useState<'side-by-side' | 'overlay'>('side-by-side');
-  const [overlayOpacity, setOverlayOpacity] = useState<number>(65);
+  const [mode, setMode] = useState<PlanMode>(initialMode);
+  const [overlayTop, setOverlayTop] = useState<'B' | 'C'>('B');
+  const [opacity, setOpacity] = useState(65);
+  const [answer, setAnswer] = useState(solved ? '07' : '');
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [selectedRoom, setSelectedRoom] = useState<string | null>(
-    solved ? 'room-07-void' : null
-  );
 
-  const handleZoneClick = (zoneId: string, label: string) => {
-    setSelectedRoom(zoneId);
-    if (checkPlanRoom07(zoneId)) {
+  const stage4Meta = PUZZLE_LIST[3];
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (checkStage4(answer)) {
       setFeedback(
-        '一致確認：図面Bの北翼東側（03 書庫と 06 地下保管区画の間）に、公式図面Aへ記載されていない 4.2m × 3.8m の区画が確認されました。'
+        '照合一致：図面Bの2候補のうち、北西(W)は配管ダクト D-01 と判明しました。図面Cの保管設備と第3段階の方角（EAST）が指す北東の未記載区画は「07（第七保管室）」です。'
       );
-      onSolved();
+      onSolved?.();
     } else {
       setFeedback(
-        `${label} は公式図面Aと修繕記録Bで寸法が一致しています。壁厚の合計に矛盾が残る北側境界を確認してください。`
+        '一致しません。図面A・B・Cの3枚を切り替えまたは重ね合わせ、書庫の東側に隠された区画の2桁番号を確認してください。'
       );
     }
   };
 
-  const renderPlanSvg = (variant: 'A' | 'B' | 'overlay-base' | 'overlay-top') => {
-    const isB = variant === 'B' || variant === 'overlay-top';
-    const bgColor = variant === 'overlay-top' ? 'transparent' : '#f4efe6';
-    const lineColor = isB ? '#1f3448' : '#2d2926';
-    const hatchId = `hatch-${variant}`;
+  const renderPlanSvg = (variant: 'A' | 'B' | 'C', isOverlayLayer = false) => {
+    const bg = isOverlayLayer ? 'transparent' : '#f8f9fb';
+    const strokeMain =
+      variant === 'C' ? '#9a7b3e' : variant === 'B' ? '#233859' : '#142238';
+    const hatchId = `v3-hatch-${variant}-${isOverlayLayer ? 'ov' : 'base'}`;
 
     return (
       <svg
-        viewBox="0 0 600 440"
+        viewBox="0 0 640 460"
         className="w-full h-auto block select-none"
         role="img"
-        aria-label={isB ? '図面B 修繕時寸法記録' : '図面A 公式建築図面'}
+        aria-label={
+          variant === 'A'
+            ? '図面A 1892年 公式平面図'
+            : variant === 'B'
+              ? '図面B 1901年 修繕記録図面'
+              : '図面C 家具配置・保管設備配置図'
+        }
       >
         <defs>
           <pattern
@@ -58,364 +79,202 @@ export const FloorPlanComparison: React.FC<FloorPlanComparisonProps> = ({
               y1="0"
               x2="0"
               y2="8"
-              stroke={isB ? '#7f2f23' : '#9c9284'}
-              strokeWidth={isB ? '1.2' : '0.8'}
-              strokeOpacity={isB ? '0.65' : '0.5'}
+              stroke={variant === 'B' ? '#233859' : '#8c95a6'}
+              strokeWidth="0.9"
+              strokeOpacity="0.45"
             />
           </pattern>
         </defs>
 
-        <rect width="600" height="440" fill={bgColor} />
+        <rect width="640" height="460" fill={bg} />
 
-        {/* Architectural framing border */}
-        {variant !== 'overlay-top' && (
+        {!isOverlayLayer && (
           <>
             <rect
               x="16"
               y="16"
-              width="568"
-              height="408"
+              width="608"
+              height="428"
               fill="none"
-              stroke="#bdb3a3"
+              stroke="#b4bcc9"
               strokeWidth="1"
             />
-            <rect
-              x="22"
-              y="22"
-              width="556"
-              height="396"
-              fill="none"
-              stroke="#d8d1c5"
-              strokeWidth="0.6"
-            />
             <text
-              x="36"
-              y="44"
-              fill="#57534e"
+              x="34"
+              y="42"
+              fill="#142238"
               fontSize="11"
               fontFamily="IBM Plex Mono, monospace"
             >
-              {isB ? 'PLAN B · 修繕時実測記録（1899–1902）' : 'PLAN A · 公式建築図面（1892年）'}
+              {variant === 'A'
+                ? 'PLAN A · 1892年 公式平面図（6区画）'
+                : variant === 'B'
+                  ? 'PLAN B · 1901年 修繕実測図面（候補2箇所）'
+                  : 'PLAN C · 家具配置・保管設備配置図'}
             </text>
             <text
-              x="562"
-              y="44"
+              x="604"
+              y="42"
               textAnchor="end"
-              fill="#78716c"
+              fill="#687385"
               fontSize="10"
               fontFamily="IBM Plex Mono, monospace"
             >
-              SCALE 1:120
+              SCALE 1:120 · 外寸 28.0×16.0m
             </text>
-            {/* Compass North */}
-            <g transform="translate(534, 96)">
-              <circle cx="0" cy="0" r="14" fill="none" stroke="#8c8478" strokeWidth="0.8" />
-              <line x1="0" y1="12" x2="0" y2="-12" stroke="#2d2926" strokeWidth="1" />
-              <polygon points="0,-12 -3,-4 3,-4" fill="#2d2926" />
-              <text
-                x="0"
-                y="-17"
-                textAnchor="middle"
-                fontSize="9"
-                fill="#57534e"
-                fontFamily="IBM Plex Mono, monospace"
-              >
-                N
-              </text>
+
+            {/* Compass Rose indicating EAST */}
+            <g transform="translate(572, 102)">
+              <circle cx="0" cy="0" r="16" fill="none" stroke="#b4bcc9" strokeWidth="0.9" />
+              <line x1="0" y1="12" x2="0" y2="-12" stroke="#142238" strokeWidth="1" />
+              <polygon points="0,-13 -3,-5 3,-5" fill="#142238" />
+              <text x="0" y="-20" textAnchor="middle" fontSize="9" fill="#4b5565" fontFamily="IBM Plex Mono, monospace">N</text>
+              <text x="23" y="3" textAnchor="start" fontSize="9" fontWeight="600" fill="#9a7b3e" fontFamily="IBM Plex Mono, monospace">E</text>
+              <text x="-23" y="3" textAnchor="end" fontSize="9" fill="#687385" fontFamily="IBM Plex Mono, monospace">W</text>
             </g>
           </>
         )}
 
-        {/* Outer Mansion Footprint: shifted down for clean dimension clearance */}
-        <g transform="translate(0, 18)">
+        {/* Footprint */}
+        <g transform="translate(0, 26)">
           <rect
-            x="60"
-            y="74"
-            width="430"
-            height="268"
-            fill={variant === 'overlay-top' ? 'none' : '#fbf9f5'}
-            stroke={lineColor}
-            strokeWidth={isB ? '1.8' : '2.2'}
+            x="56"
+            y="72"
+            width="464"
+            height="280"
+            fill={isOverlayLayer ? 'none' : '#ffffff'}
+            stroke={strokeMain}
+            strokeWidth="2"
           />
 
-          {/* Room 05: 使用人区画 (Left West Wing) */}
-          <g
-            className={isB ? 'cursor-pointer' : ''}
-            onClick={() => isB && handleZoneClick('room-05', '05 使用人区画')}
-          >
-            <rect
-              x="60"
-              y="74"
-              width="126"
-              height="134"
-              fill="transparent"
-              stroke={lineColor}
-              strokeWidth="1.2"
-            />
-            {variant !== 'overlay-top' && (
-              <>
-                <text x="123" y="132" textAnchor="middle" fontSize="11" fill="#1c1917" fontFamily="Shippori Mincho, serif">
-                  05 使用人区画
-                </text>
-                <text x="123" y="149" textAnchor="middle" fontSize="9.5" fill="#78716c" fontFamily="IBM Plex Mono, monospace">
-                  5.2m × 4.8m
-                </text>
-              </>
-            )}
-          </g>
+          {/* 05 使用人区画 (West North) */}
+          <rect x="56" y="72" width="110" height="140" fill="transparent" stroke={strokeMain} strokeWidth="1.2" />
+          {!isOverlayLayer && (
+            <>
+              <text x="111" y="136" textAnchor="middle" fontSize="11" fill="#142238" fontFamily="Shippori Mincho, serif">05 使用人区画</text>
+              <text x="111" y="153" textAnchor="middle" fontSize="9" fill="#687385" fontFamily="IBM Plex Mono, monospace">5.2m × 4.8m</text>
+            </>
+          )}
 
-          {/* Room 04: 主寝室 (Center South-West / West Lower) */}
-          <g
-            className={isB ? 'cursor-pointer' : ''}
-            onClick={() => isB && handleZoneClick('room-04', '04 主寝室')}
-          >
-            <rect
-              x="60"
-              y="208"
-              width="174"
-              height="134"
-              fill="transparent"
-              stroke={lineColor}
-              strokeWidth="1.2"
-            />
-            {variant !== 'overlay-top' && (
-              <>
-                <text x="147" y="272" textAnchor="middle" fontSize="11" fill="#1c1917" fontFamily="Shippori Mincho, serif">
-                  04 主寝室
-                </text>
-                <text x="147" y="289" textAnchor="middle" fontSize="9.5" fill="#78716c" fontFamily="IBM Plex Mono, monospace">
-                  6.8m × 5.4m
-                </text>
-              </>
-            )}
-          </g>
-
-          {/* Room 06: 地下保管区画入口 (Center North) */}
-          <g
-            className={isB ? 'cursor-pointer' : ''}
-            onClick={() => isB && handleZoneClick('room-06', '06 地下保管区画')}
-          >
-            <rect
-              x="186"
-              y="74"
-              width="138"
-              height="134"
-              fill="transparent"
-              stroke={lineColor}
-              strokeWidth="1.2"
-            />
-            {variant !== 'overlay-top' && (
-              <>
-                <text x="255" y="132" textAnchor="middle" fontSize="11" fill="#1c1917" fontFamily="Shippori Mincho, serif">
-                  06 地下保管区画
-                </text>
-                <text x="255" y="149" textAnchor="middle" fontSize="9.5" fill="#78716c" fontFamily="IBM Plex Mono, monospace">
-                  6.2m × 4.8m
-                </text>
-              </>
-            )}
-          </g>
-
-          {/* CONCEALED 7TH ZONE (x: 324..390, y: 74..208) */}
-          {!isB ? (
+          {/* Candidate W (between 05 and 06: x=166..220) */}
+          {variant === 'A' && (
             <g>
-              <rect
-                x="324"
-                y="74"
-                width="66"
-                height="134"
-                fill={`url(#${hatchId})`}
-                stroke={lineColor}
-                strokeWidth="1.2"
-              />
-              <rect x="331" y="131" width="52" height="18" fill="#fbf9f5" fillOpacity="0.92" />
-              <text
-                x="357"
-                y="144"
-                textAnchor="middle"
-                fontSize="9"
-                fill="#57534e"
-                fontFamily="Noto Serif JP, serif"
-              >
-                外壁厚部
-              </text>
+              <rect x="166" y="72" width="54" height="140" fill={`url(#${hatchId})`} stroke={strokeMain} strokeWidth="1.2" />
+              <rect x="171" y="134" width="44" height="16" fill="#fff" fillOpacity="0.92" />
+              <text x="193" y="146" textAnchor="middle" fontSize="8.5" fill="#4b5565" fontFamily="Noto Serif JP, serif">壁厚部W</text>
             </g>
-          ) : (
-            <g
-              role="button"
-              tabIndex={0}
-              aria-label="未記載の空間（4.2m × 3.8m）を調査する"
-              className="cursor-pointer focus:outline-none"
-              onClick={() => handleZoneClick('room-07-void', '未記載区画')}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleZoneClick('room-07-void', '未記載区画');
-                }
-              }}
-            >
-              <rect
-                x="324"
-                y="74"
-                width="66"
-                height="134"
-                fill={
-                  selectedRoom === 'room-07-void' || solved
-                    ? 'rgba(127, 47, 35, 0.22)'
-                    : `url(#${hatchId})`
-                }
-                stroke="#7f2f23"
-                strokeWidth={selectedRoom === 'room-07-void' || solved ? '2.4' : '1.6'}
-                strokeDasharray="4 3"
-              />
-              <rect x="329" y="114" width="56" height="54" rx="2" fill="#fbf9f5" fillOpacity="0.92" />
-              <text
-                x="357"
-                y="129"
-                textAnchor="middle"
-                fontSize="11"
-                fontWeight="600"
-                fill="#7f2f23"
-                fontFamily="IBM Plex Mono, monospace"
-              >
-                ?
-              </text>
-              <text
-                x="357"
-                y="146"
-                textAnchor="middle"
-                fontSize="8.5"
-                fill="#7f2f23"
-                fontFamily="IBM Plex Mono, monospace"
-              >
-                4.2×3.8m
-              </text>
-              <text
-                x="357"
-                y="161"
-                textAnchor="middle"
-                fontSize="8.5"
-                fill="#7f2f23"
-                fontFamily="Noto Serif JP, serif"
-              >
-                {solved ? '第7区画' : '未記載'}
-              </text>
+          )}
+          {variant === 'B' && (
+            <g>
+              <rect x="166" y="72" width="54" height="140" fill="rgba(35, 56, 89, 0.08)" stroke="#233859" strokeWidth="1.6" strokeDasharray="4 3" />
+              <text x="193" y="132" textAnchor="middle" fontSize="9" fontWeight="600" fill="#233859" fontFamily="IBM Plex Mono, monospace">候補W</text>
+              <text x="193" y="148" textAnchor="middle" fontSize="8" fill="#233859" fontFamily="IBM Plex Mono, monospace">3.4×3.0m</text>
+              <text x="193" y="164" textAnchor="middle" fontSize="7.5" fill="#4b5565" fontFamily="Noto Serif JP, serif">空間あり</text>
+            </g>
+          )}
+          {variant === 'C' && (
+            <g>
+              <rect x="166" y="72" width="54" height="140" fill="#eceff4" stroke="#687385" strokeWidth="1.2" />
+              <circle cx="193" cy="116" r="10" fill="none" stroke="#687385" strokeWidth="1" />
+              <line x1="193" y1="126" x2="193" y2="178" stroke="#687385" strokeWidth="1.5" strokeDasharray="3 2" />
+              <text x="193" y="196" textAnchor="middle" fontSize="7.5" fill="#4b5565" fontFamily="IBM Plex Mono, monospace">D-01 配管</text>
             </g>
           )}
 
-          {/* Room 03: 書庫 (North East) */}
-          <g
-            className={isB ? 'cursor-pointer' : ''}
-            onClick={() => isB && handleZoneClick('room-03', '03 書庫')}
-          >
-            <rect
-              x="390"
-              y="74"
-              width="100"
-              height="134"
-              fill="transparent"
-              stroke={lineColor}
-              strokeWidth="1.2"
-            />
-            {variant !== 'overlay-top' && (
-              <>
-                <text x="440" y="132" textAnchor="middle" fontSize="11" fill="#1c1917" fontFamily="Shippori Mincho, serif">
-                  03 書庫
-                </text>
-                <text x="440" y="149" textAnchor="middle" fontSize="9.5" fill="#78716c" fontFamily="IBM Plex Mono, monospace">
-                  5.8m × 5.4m
-                </text>
-              </>
-            )}
-          </g>
+          {/* 06 地下保管区画 (North Center) */}
+          <rect x="220" y="72" width="122" height="140" fill="transparent" stroke={strokeMain} strokeWidth="1.2" />
+          {!isOverlayLayer && (
+            <>
+              <text x="281" y="136" textAnchor="middle" fontSize="11" fill="#142238" fontFamily="Shippori Mincho, serif">06 地下保管区画</text>
+              <text x="281" y="153" textAnchor="middle" fontSize="9" fill="#687385" fontFamily="IBM Plex Mono, monospace">6.2m × 4.8m</text>
+            </>
+          )}
 
-          {/* Room 02: 食堂 (South Center) */}
-          <g
-            className={isB ? 'cursor-pointer' : ''}
-            onClick={() => isB && handleZoneClick('room-02', '02 食堂')}
-          >
-            <rect
-              x="234"
-              y="208"
-              width="132"
-              height="134"
-              fill="transparent"
-              stroke={lineColor}
-              strokeWidth="1.2"
-            />
-            {variant !== 'overlay-top' && (
-              <>
-                <text x="300" y="272" textAnchor="middle" fontSize="11" fill="#1c1917" fontFamily="Shippori Mincho, serif">
-                  02 食堂
-                </text>
-                <text x="300" y="289" textAnchor="middle" fontSize="9.5" fill="#78716c" fontFamily="IBM Plex Mono, monospace">
-                  7.6m × 6.2m
-                </text>
-              </>
-            )}
-          </g>
-
-          {/* Room 01: 応接室 (South East) */}
-          <g
-            className={isB ? 'cursor-pointer' : ''}
-            onClick={() => isB && handleZoneClick('room-01', '01 応接室')}
-          >
-            <rect
-              x="366"
-              y="208"
-              width="124"
-              height="134"
-              fill="transparent"
-              stroke={lineColor}
-              strokeWidth="1.2"
-            />
-            {variant !== 'overlay-top' && (
-              <>
-                <text x="428" y="272" textAnchor="middle" fontSize="11" fill="#1c1917" fontFamily="Shippori Mincho, serif">
-                  01 応接室
-                </text>
-                <text x="428" y="289" textAnchor="middle" fontSize="9.5" fill="#78716c" fontFamily="IBM Plex Mono, monospace">
-                  8.4m × 6.2m
-                </text>
-              </>
-            )}
-          </g>
-
-          {/* Dimension Line Bottom */}
-          {variant !== 'overlay-top' && (
+          {/* 03 書庫 (North East Center) */}
+          <rect x="342" y="72" width="106" height="140" fill="transparent" stroke={strokeMain} strokeWidth="1.2" />
+          {!isOverlayLayer && (
+            <>
+              <text x="395" y="136" textAnchor="middle" fontSize="11" fill="#142238" fontFamily="Shippori Mincho, serif">03 書庫</text>
+              <text x="395" y="153" textAnchor="middle" fontSize="9" fill="#687385" fontFamily="IBM Plex Mono, monospace">5.8m × 5.4m</text>
+            </>
+          )}
+          {variant === 'C' && (
             <g>
-              <line x1="60" y1="364" x2="490" y2="364" stroke="#78716c" strokeWidth="0.9" />
-              <line x1="60" y1="358" x2="60" y2="370" stroke="#78716c" strokeWidth="0.9" />
-              <line x1="490" y1="358" x2="490" y2="370" stroke="#78716c" strokeWidth="0.9" />
-              <text
-                x="275"
-                y="381"
-                textAnchor="middle"
-                fontSize="10"
-                fill="#57534e"
-                fontFamily="IBM Plex Mono, monospace"
-              >
-                {isB ? '実測外寸 26.0m（内訳合計 21.8m ＋ 未記載 4.2m）' : '公称外寸 26.0m（6区画記載）'}
-              </text>
+              {/* Shelving units along east wall */}
+              <rect x="435" y="92" width="10" height="44" fill="#d5d9e2" stroke="#4b5565" strokeWidth="0.8" />
+              <rect x="435" y="154" width="10" height="42" fill="#d5d9e2" stroke="#4b5565" strokeWidth="0.8" />
+              {/* Concealed pivot door gap */}
+              <line x1="448" y1="138" x2="448" y2="152" stroke="#7f2929" strokeWidth="2.8" />
             </g>
           )}
 
-          {/* Outer North Dimension Marker — clear above roof wall */}
-          {isB && (
+          {/* Candidate E / ROOM 07 (East of 書庫: x=448..520) */}
+          {variant === 'A' && (
             <g>
-              <line x1="324" y1="62" x2="390" y2="62" stroke="#7f2f23" strokeWidth="1" />
-              <line x1="324" y1="57" x2="324" y2="67" stroke="#7f2f23" strokeWidth="1" />
-              <line x1="390" y1="57" x2="390" y2="67" stroke="#7f2f23" strokeWidth="1" />
-              <text
-                x="357"
-                y="53"
-                textAnchor="middle"
-                fontSize="9.5"
-                fontWeight="600"
-                fill="#7f2f23"
-                fontFamily="IBM Plex Mono, monospace"
-              >
-                +4.2m
+              <rect x="448" y="72" width="72" height="140" fill={`url(#${hatchId})`} stroke={strokeMain} strokeWidth="1.2" />
+              <rect x="461" y="134" width="46" height="16" fill="#fff" fillOpacity="0.92" />
+              <text x="484" y="146" textAnchor="middle" fontSize="8.5" fill="#4b5565" fontFamily="Noto Serif JP, serif">外壁厚部E</text>
+            </g>
+          )}
+          {variant === 'B' && (
+            <g>
+              <rect x="448" y="72" width="72" height="140" fill="rgba(35, 56, 89, 0.08)" stroke="#233859" strokeWidth="1.6" strokeDasharray="4 3" />
+              <text x="484" y="132" textAnchor="middle" fontSize="9" fontWeight="600" fill="#233859" fontFamily="IBM Plex Mono, monospace">候補E</text>
+              <text x="484" y="148" textAnchor="middle" fontSize="8" fill="#233859" fontFamily="IBM Plex Mono, monospace">4.2×3.8m</text>
+              <text x="484" y="164" textAnchor="middle" fontSize="7.5" fill="#4b5565" fontFamily="Noto Serif JP, serif">空間あり</text>
+            </g>
+          )}
+          {variant === 'C' && (
+            <g>
+              <rect
+                x="448"
+                y="72"
+                width="72"
+                height="140"
+                fill="rgba(127, 41, 41, 0.12)"
+                stroke="#7f2929"
+                strokeWidth="2.2"
+              />
+              {/* Storage cabinets & vault equipment */}
+              <rect x="498" y="84" width="14" height="32" fill="#fff" stroke="#7f2929" strokeWidth="1" />
+              <rect x="498" y="156" width="14" height="30" fill="#fff" stroke="#7f2929" strokeWidth="1" />
+              <rect x="456" y="120" width="24" height="28" fill="#fff" stroke="#7f2929" strokeWidth="1" />
+              <text x="476" y="103" textAnchor="middle" fontSize="8" fill="#7f2929" fontFamily="IBM Plex Mono, monospace">棚</text>
+              <text x="468" y="138" textAnchor="middle" fontSize="10" fontWeight="600" fill="#7f2929" fontFamily="IBM Plex Mono, monospace">07</text>
+              <text x="476" y="174" textAnchor="middle" fontSize="7.5" fill="#7f2929" fontFamily="IBM Plex Mono, monospace">鍵設備</text>
+              <text x="484" y="201" textAnchor="middle" fontSize="7.5" fill="#7f2929" fontFamily="Noto Serif JP, serif">施錠扉あり</text>
+            </g>
+          )}
+
+          {/* South Wing: 04, 02, 01 */}
+          <rect x="56" y="212" width="164" height="140" fill="transparent" stroke={strokeMain} strokeWidth="1.2" />
+          <rect x="220" y="212" width="150" height="140" fill="transparent" stroke={strokeMain} strokeWidth="1.2" />
+          <rect x="370" y="212" width="150" height="140" fill="transparent" stroke={strokeMain} strokeWidth="1.2" />
+          {!isOverlayLayer && (
+            <>
+              <text x="138" y="278" textAnchor="middle" fontSize="11" fill="#142238" fontFamily="Shippori Mincho, serif">04 主寝室</text>
+              <text x="138" y="295" textAnchor="middle" fontSize="9" fill="#687385" fontFamily="IBM Plex Mono, monospace">6.8m × 5.4m</text>
+
+              <text x="295" y="278" textAnchor="middle" fontSize="11" fill="#142238" fontFamily="Shippori Mincho, serif">02 食堂</text>
+              <text x="295" y="295" textAnchor="middle" fontSize="9" fill="#687385" fontFamily="IBM Plex Mono, monospace">7.6m × 6.2m</text>
+
+              <text x="445" y="278" textAnchor="middle" fontSize="11" fill="#142238" fontFamily="Shippori Mincho, serif">01 応接室</text>
+              <text x="445" y="295" textAnchor="middle" fontSize="9" fill="#687385" fontFamily="IBM Plex Mono, monospace">8.4m × 6.2m</text>
+            </>
+          )}
+
+          {/* Bottom dimension bar */}
+          {!isOverlayLayer && (
+            <g>
+              <line x1="56" y1="376" x2="520" y2="376" stroke="#687385" strokeWidth="0.9" />
+              <line x1="56" y1="370" x2="56" y2="382" stroke="#687385" strokeWidth="0.9" />
+              <line x1="520" y1="370" x2="520" y2="382" stroke="#687385" strokeWidth="0.9" />
+              <text x="288" y="394" textAnchor="middle" fontSize="10" fill="#4b5565" fontFamily="IBM Plex Mono, monospace">
+                {variant === 'A'
+                  ? '外寸 28.0m（公式記載：6区画）'
+                  : variant === 'B'
+                    ? '実測内訳：20.4m ＋ 候補W 3.4m ＋ 候補E 4.2m ＝ 28.0m'
+                    : '設備照合：候補W＝配管ダクト / 候補E（書庫東側）＝施錠保管棚'}
               </text>
             </g>
           )}
@@ -425,142 +284,103 @@ export const FloorPlanComparison: React.FC<FloorPlanComparisonProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Mode Switcher */}
-      <div className="flex flex-col gap-4 border-b border-[#d8d1c5] pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex items-center gap-1 rounded-sm bg-[#ece7de] p-1">
-          <button
-            type="button"
-            onClick={() => setMode('side-by-side')}
-            className={`rounded-sm px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
-              mode === 'side-by-side'
-                ? 'bg-[#fbf9f5] text-[#1c1917] shadow-xs'
-                : 'text-[#57534e] hover:text-[#1c1917]'
-            }`}
-          >
-            並列比較（図面A / 図面B）
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('overlay')}
-            className={`rounded-sm px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
-              mode === 'overlay'
-                ? 'bg-[#fbf9f5] text-[#1c1917] shadow-xs'
-                : 'text-[#57534e] hover:text-[#1c1917]'
-            }`}
-          >
-            重ね合わせ比較
-          </button>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#d5d9e2] pb-4">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-sm bg-[#eceff4] p-1">
+          {([
+            ['A', '図面A（公式平面図）'],
+            ['B', '図面B（修繕図面）'],
+            ['C', '図面C（設備配置図）'],
+            ['overlay', '重ね合わせ'],
+          ] as [PlanMode, string][]).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setMode(key)}
+              className={`rounded-sm px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                mode === key
+                  ? 'bg-white text-[#142238] shadow-xs'
+                  : 'text-[#4b5565] hover:text-[#142238]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         {mode === 'overlay' && (
-          <div className="flex items-center gap-3 text-xs text-[#57534e]">
-            <label htmlFor="overlay-slider" className="whitespace-nowrap">
-              図面B 透過度
-            </label>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[#4b5565]">
+            <button
+              type="button"
+              onClick={() => setOverlayTop((prev) => (prev === 'B' ? 'C' : 'B'))}
+              className="rounded-sm border border-[#b4bcc9] bg-white px-2.5 py-1"
+            >
+              重ね層：{overlayTop === 'B' ? '図面B' : '図面C'}
+            </button>
+            <label htmlFor="v3-overlay-opacity">透過度</label>
             <input
-              id="overlay-slider"
+              id="v3-overlay-opacity"
               type="range"
               min={0}
               max={100}
-              value={overlayOpacity}
-              onChange={(e) => setOverlayOpacity(Number(e.target.value))}
-              className="w-32 accent-[#1f3448]"
+              value={opacity}
+              onChange={(e) => setOpacity(Number(e.target.value))}
+              className="w-28 accent-[#142238]"
             />
-            <span className="font-mono tabular-nums w-9 text-right">{overlayOpacity}%</span>
+            <span className="font-mono tabular-nums w-8 text-right">{opacity}%</span>
           </div>
         )}
       </div>
 
-      {/* Viewer Surface */}
-      {mode === 'side-by-side' ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="border border-[#d8d1c5] bg-[#f4efe6] p-3">
-            {renderPlanSvg('A')}
-            <p className="mt-2 px-1 text-xs text-[#57534e]">
-              図面A：公式建築図面（主要6区画のみ記載）
-            </p>
-          </div>
-          <div className="border border-[#d8d1c5] bg-[#f4efe6] p-3">
-            {renderPlanSvg('B')}
-            <p className="mt-2 px-1 text-xs text-[#57534e]">
-              図面B：修繕時実測記録（違和感のある区画をクリックして確認できます）
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="relative mx-auto max-w-3xl border border-[#d8d1c5] bg-[#f4efe6] p-3">
+      <div className="border border-[#d5d9e2] bg-[#f8f9fb] p-3">
+        {mode === 'overlay' ? (
           <div className="relative">
-            {renderPlanSvg('overlay-base')}
+            {renderPlanSvg('A', false)}
             <div
-              className="absolute inset-0 pointer-events-auto"
-              style={{ opacity: overlayOpacity / 100 }}
+              className="absolute inset-0 pointer-events-none"
+              style={{ opacity: opacity / 100 }}
             >
-              {renderPlanSvg('overlay-top')}
+              {renderPlanSvg(overlayTop, true)}
             </div>
           </div>
-          <p className="mt-2 px-1 text-xs text-[#57534e]">
-            透過スライダーで図面AとBを重ね、公式図面では「外壁厚部」とされていた北側の余白をクリックしてください。
-          </p>
-        </div>
-      )}
-
-      {/* Inspection Feedback */}
-      {(feedback || solved) && (
-        <div
-          className={`border px-5 py-4 text-sm leading-relaxed ${
-            solved
-              ? 'border-[#1f3448]/40 bg-[#ece7de] text-[#1c1917]'
-              : 'border-[#d8d1c5] bg-[#fbf9f5] text-[#57534e]'
-          }`}
-        >
-          {feedback ??
-            '確認済み：図面Aでは壁厚として処理されていた北翼東側に、実測記録Bでは 4.2m × 3.8m の未記載区画が確認されています。'}
-        </div>
-      )}
-
-      {/* Room Dimensions Table */}
-      <div className="overflow-x-auto border-t border-[#d8d1c5] pt-6">
-        <h3 className="font-display text-base font-semibold mb-3">各区画寸法対照表</h3>
-        <table className="w-full min-w-[520px] text-left text-sm border-collapse">
-          <thead>
-            <tr className="border-b border-[#bdb3a3] text-xs text-[#57534e]">
-              <th className="py-2.5 pr-4 font-normal">区画</th>
-              <th className="py-2.5 pr-4 font-normal">名称</th>
-              <th className="py-2.5 pr-4 font-normal">公称寸法</th>
-              <th className="py-2.5 font-normal">照合所見</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#d8d1c5]">
-            {ROOM_PLAN_INFO.map((room) => (
-              <tr key={room.id}>
-                <td className="py-3 pr-4 font-mono text-xs tabular-nums text-[#57534e]">
-                  {room.id}
-                </td>
-                <td className="py-3 pr-4 font-medium">{room.name}</td>
-                <td className="py-3 pr-4 font-mono text-xs tabular-nums">{room.dims}</td>
-                <td className="py-3 text-[#57534e]">{room.note}</td>
-              </tr>
-            ))}
-            <tr className={solved ? 'bg-[#ece7de]/70' : ''}>
-              <td className="py-3 pr-4 font-mono text-xs tabular-nums text-[#7f2f23]">
-                07
-              </td>
-              <td className="py-3 pr-4 font-medium text-[#7f2f23]">
-                {solved ? '未記載区画（第7区画）' : '記載なし'}
-              </td>
-              <td className="py-3 pr-4 font-mono text-xs tabular-nums text-[#7f2f23]">
-                4.2m × 3.8m
-              </td>
-              <td className="py-3 text-[#57534e]">
-                {solved
-                  ? '図面Aでは外壁厚部として省略。修繕記録Bのみで寸法を確認。'
-                  : '図面Bの北側境界をクリックして照合してください。'}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        ) : (
+          renderPlanSvg(mode, false)
+        )}
       </div>
+
+      {showAnswerForm && (
+        <form
+          onSubmit={handleSubmit}
+          className="border border-[#b4bcc9] bg-white p-5 space-y-3"
+        >
+          <p className="font-mono text-xs text-[#9a7b3e]">第4段階：存在しない部屋</p>
+          <label htmlFor="stage4-room-input" className="block text-sm font-medium text-[#142238]">
+            3つの図面と第3段階の方角を照合し、特定された未記載区画の2桁番号を入力してください
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              id="stage4-room-input"
+              type="text"
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              placeholder="例：00"
+              className="flex-1 rounded-sm border border-[#b4bcc9] bg-[#f6f7f9] px-3 py-2 font-mono text-sm text-[#142238]"
+            />
+            <button
+              type="submit"
+              className="rounded-sm bg-[#142238] px-5 py-2 text-sm font-medium text-white hover:bg-[#233859] whitespace-nowrap"
+            >
+              区画を照合
+            </button>
+          </div>
+          {(feedback || solved) && (
+            <p className={`text-xs leading-relaxed ${solved ? 'text-[#142238]' : 'text-[#7f2929]'}`}>
+              {feedback ?? '照合済み：北東区画（書庫の東側）= 07（第七保管室）'}
+            </p>
+          )}
+          <InlineHintPanel puzzle={stage4Meta} />
+        </form>
+      )}
     </div>
   );
 };
