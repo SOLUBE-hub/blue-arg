@@ -1,0 +1,6 @@
+{
+  "name": "アルベール邸資料保存室 — 第七の扉",
+  "description": "19世紀末ネオゴシック建築アルベール邸に関する歴史資料の収集・保存・デジタルアーカイブ。全資料の調査を通じて「幸福認識研究計画」と第七保管室の記録を辿る体験型アーカイブ。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

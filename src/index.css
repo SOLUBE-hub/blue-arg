@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Shippori Mincho", "Cormorant Garamond", Georgia, serif;
+  --font-body: "Noto Serif JP", "Shippori Mincho", Georgia, serif;
+  --font-latin: "Cormorant Garamond", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-paper: #f7f4ee;
+  --color-paper-bright: #fbf9f5;
+  --color-limestone: #ece7de;
+  --color-rule: #d8d1c5;
+  --color-rule-strong: #bdb3a3;
+  --color-ink: #1c1917;
+  --color-ink-muted: #57534e;
+  --color-ink-soft: #78716c;
+  --color-bronze: #6b4f35;
+  --color-lapis: #1f3448;
+  --color-umber-alert: #7f2f23;
+
+  --color-vault: #181715;
+  --color-vault-surface: #22201d;
+  --color-vault-rule: #3a352f;
+  --color-vault-ink: #e8e3da;
+  --color-vault-muted: #a69f93;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-lapis);
+    outline-offset: 2px;
+  }
+}
+
+.vault-theme :focus-visible {
+  outline-color: #d6c9b4;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.archival-dropcap::first-letter {
+  font-family: var(--font-display);
+  font-size: 2.75rem;
+  font-weight: 600;
+  line-height: 1;
+  float: left;
+  margin-right: 0.6rem;
+  margin-top: 0.2rem;
+  color: var(--color-ink);
+}
+
+.archival-grain {
+  background-image: radial-gradient(rgba(28, 25, 23, 0.03) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.cipher-mark-hidden {
+  text-decoration: none;
+  color: inherit;
+  border-bottom: 1px dotted transparent;
+  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cipher-mark-subtle {
+  position: relative;
+  border-bottom: 1px dotted rgba(107, 79, 53, 0.52);
+}
+
+.cipher-mark-revealed {
+  background-color: rgba(107, 79, 53, 0.14);
+  color: #4f3722;
+  border-bottom: 1.5px solid #6b4f35;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
